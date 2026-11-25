@@ -19,3 +19,17 @@
 [2026-11-18 20:42:43] ERROR GET /web/job-postings - unhashable type: 'dict'
 [2026-11-18 20:43:52] ERROR GET /web/job-postings - unhashable type: 'dict'
 [2026-11-18 20:43:53] ERROR GET /web/job-postings - unhashable type: 'dict'
+[2026-11-25 23:45:13] ERROR POST /web/register - (sqlite3.OperationalError) no such column: graduates.contact_email
+[SQL: SELECT graduates.id AS graduates_id, graduates.full_name AS graduates_full_name, graduates.contact_email AS graduates_contact_email, graduates.password_hash AS graduates_password_hash, graduates.role AS graduates_role, graduates.graduation_year AS graduates_graduation_year, graduates.department AS graduates_department, graduates.created_at AS graduates_created_at 
+FROM graduates 
+WHERE graduates.contact_email = ?
+ LIMIT ? OFFSET ?]
+[parameters: ('zeynepaltunmma@gmail.com', 1, 0)]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+[2026-11-25 23:46:57] ERROR POST /web/register - (sqlite3.OperationalError) no such column: graduates.contact_email
+[SQL: SELECT graduates.id AS graduates_id, graduates.full_name AS graduates_full_name, graduates.contact_email AS graduates_contact_email, graduates.password_hash AS graduates_password_hash, graduates.role AS graduates_role, graduates.graduation_year AS graduates_graduation_year, graduates.department AS graduates_department, graduates.created_at AS graduates_created_at 
+FROM graduates 
+WHERE graduates.contact_email = ?
+ LIMIT ? OFFSET ?]
+[parameters: ('zeynepaltunmma@gmail.com', 1, 0)]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)

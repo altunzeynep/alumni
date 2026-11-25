@@ -1,0 +1,23 @@
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark px-4">
+    <a class="navbar-brand fw-bold" href="/web/job-postings">Alumni Portal</a>
+
+    <div class="ms-auto d-flex align-items-center flex-wrap gap-2">
+        <a class="btn btn-outline-light btn-sm" href="/web/job-postings">İş İlanları</a>
+
+        {% if current_user %}
+            <a class="btn btn-outline-info btn-sm" href="/web/my-page">Sayfam</a>
+
+            {% if current_user.role == "admin" %}
+                <a class="btn btn-warning btn-sm text-dark fw-semibold" href="/web/admin">Admin Paneli</a>
+            {% endif %}
+
+            <span class="badge bg-secondary px-2 py-2">
+                {{ current_user.full_name }} ({{ current_user.role }})
+            </span>
+            <a class="btn btn-outline-danger btn-sm" href="/web/logout">Çıkış</a>
+        {% else %}
+            <a class="btn btn-outline-light btn-sm" href="/web/login">Giriş Yap</a>
+            <a class="btn btn-primary btn-sm" href="/web/register">Kayıt Ol</a>
+        {% endif %}
+    </div>
+</nav>

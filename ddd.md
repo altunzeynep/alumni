@@ -30,3 +30,25 @@ Mezunların birbirleriyle iş imkanlarını paylaşabilmesi ve kariyer ağını 
 - **company**: Zorunlu (required).
 - **city**: Opsiyonel.
 - **description**: Opsiyonel.
+
+
+# Domain-Driven Design (DDD) — Users & Roles
+
+## Kullanıcı Varlığı (User / Graduate)
+- **Kimlik & İletişim:** `id`, `full_name`, `contact_email`
+- **Kimlik Doğrulama:** `password_hash` (güvenli hashlenmiş parola)
+- **Rol (`role`):** Sistemdeki yetki seviyesini belirler (`"alumni"` | `"admin"`).
+
+## Roller ve Yetkiler
+1. **`alumni` (Standart Mezun Kullanıcı)**
+   - İş ilanlarını, duyuruları ve mezun listesini görüntüleyebilir.
+   - Kendi profil/kullanıcıya özel sayfasına erişebilir.
+   - İş ilanlarına başvuru oluşturabilir.
+2. **`admin` (Sistem Yöneticisi)**
+   - `alumni` yetkilerine ek olarak **Admin Paneli**ne erişebilir.
+   - İş ilanları, duyurular ve kullanıcı kayıtları üzerinde tam yönetim/manipülasyon yetkisine sahiptir.
+
+## Auth Akışı (Client ↔ Server)
+1. Kullanıcı kayıt olur (`Register`) veya giriş yapar (`Login`).
+2. Sunucu kimlik bilgilerini doğrular ve oturum/token bilgisini üretir (cookie veya header/token akışı).
+3. Sonraki isteklerde kimlik/rol bilgisi doğrulanarak yetkili sayfalara ve işlemlere izin verilir.

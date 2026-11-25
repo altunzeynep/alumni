@@ -132,3 +132,16 @@ Bu aşamada projeye kurumsal ve güvenli bir altyapı kazandırmak için şu mod
 ## 📚 Dokümantasyon ve Rehberler
 - [Marka Kimliği (Brand)](./brand.md)[cite: 10]
 - [Tasarım ve Stil Rehberi (Design)](./DESIGN.MD)[cite: 10]
+
+
+## Authentication & Authorization
+
+- **Roles:** `alumni` (standard graduate user) and `admin` (system administrator with panel and management access).
+- **Password Hashing:** `pbkdf2_hmac` (`sha256`) with per-user random salt (`hash_password` / `verify_password`).
+- **Session & Auth Middleware:** Signed `alumni_session` cookie (`create_session_token` / `parse_session_token`) parsed in `AuthMiddleware` (`app/main.py`) onto `request.state.user`, redirecting unauthenticated browser requests to `/web/login` and returning `401` on protected `/api/*` routes.
+- **Auth & Role Routes:**
+  - `/web/register` & `/api/auth/register` — User registration (default role: `alumni`).
+  - `/web/login`, `/web/logout`, `/api/auth/login`, `/api/auth/logout` — Login and logout flow.
+  - `/web/admin` — Role-protected admin panel for managing job postings and user roles.
+  - `/web/my-page` — User-specific profile and applications page.
+- **Dynamic Navigation:** `templates/_navbar.html` renders menu items dynamically based on authentication state and user `role`.

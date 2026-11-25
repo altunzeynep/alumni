@@ -1,5 +1,5 @@
-from fastapi import APIRouter, HTTPException, status, Request, Depends
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, HTTPException, status, Request, Depends, Form, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from typing import List
@@ -8,19 +8,23 @@ from pydantic import BaseModel
 
 from app.database import get_db
 from app.models import (
-    Graduate, 
-    Announcement, 
+    Graduate,
+    Announcement,
     JobPosting,
     Application,
-    GraduateInput, 
-    GraduatePartialUpdate, 
-    GraduateProfile, 
-    AnnouncementInput, 
+    GraduateInput,
+    GraduateRegisterInput,
+    GraduatePartialUpdate,
+    GraduateProfile,
+    AnnouncementInput,
     AnnouncementProfile,
     JobPostingInput,
     JobPostingProfile,
-    ApplicationInput
+    ApplicationInput,
+    hash_password,
+    verify_password,
 )
+from app.auth import SESSION_COOKIE_NAME, create_session_token, require_role
 
 # --- Pydantic Şemaları ---
 class ApplicationProfile(BaseModel):
@@ -129,10 +133,9 @@ def web_list_announcements(request: Request, db: Session = Depends(get_db)):
 @router.get("/web/job-postings", response_class=HTMLResponse, tags=["Web Views", "Job Postings"])
 def web_job_postings(request: Request, db: Session = Depends(get_db)):
     postings = db.query(JobPosting).all()
-    # Starlette sürüm uyumluluğu için context parametresi adıyla veya doğrudan veriyoruz:
     return templates.TemplateResponse(
-        request=request, 
-        name="job_postings.html", 
+        request=request,
+        name="job_postings.html",
         context={"postings": postings}
     )
 
@@ -168,7 +171,7 @@ def create_job_posting(payload: JobPostingInput, db: Session = Depends(get_db)):
     new_job = JobPosting(
         title=payload.title,
         company=payload.company,
-        city=getattr(payload, 'city', getattr(payload, 'location', None)),
+        city=getattr(payload, "city", getattr(payload, "location", None)),
         description=payload.description
     )
     db.add(new_job)
@@ -232,19 +235,19 @@ def seed_job_postings(db: Session = Depends(get_db)):
             title="Junior Python Developer",
             description="En az 1 yıl FastAPI/Django deneyimli, OOP ve PostgreSQL bilen takım arkadaşı arıyoruz.",
             company="Tech Innovators A.Ş.",
-            location="İstanbul (Hibrit)"
+            city="İstanbul (Hibrit)"
         ),
         JobPosting(
             title="Frontend Web Developer",
             description="JavaScript, HTML, CSS ve modern framework'lere hakim mezunlar aranıyor.",
             company="Digital Studio",
-            location="Uzaktan (Remote)"
+            city="Uzaktan (Remote)"
         ),
         JobPosting(
             title="Data Analyst",
             description="SQL, Python (Pandas/NumPy) ve veri görselleştirme araçlarında yetkin çalışma arkadaşı.",
             company="DataCorp Global",
-            location="Ankara"
+            city="Ankara"
         )
     ]
 
@@ -268,3 +271,342 @@ def ui_job_postings(request: Request):
 @router.get("/ui/applications", response_class=HTMLResponse, include_in_schema=False)
 def ui_applications(request: Request):
     return templates.TemplateResponse("applications.html", {"request": request})
+
+
+# --- GÖREV 2: REGISTER (Sayfa + API + Form Submit) ---
+@router.get("/web/register", response_class=HTMLResponse, tags=["Auth & Web Views"])
+def web_register_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="register.html",
+        context={}
+    )
+
+
+@router.post("/web/register", response_class=HTMLResponse, tags=["Auth & Web Views"])
+def web_register_submit(
+    request: Request,
+    full_name: str = Form(...),
+    contact_email: str = Form(...),
+    password: str = Form(...),
+    graduation_year: str | None = Form(default=None),
+    department: str | None = Form(default=None),
+    db: Session = Depends(get_db)
+):
+    parsed_year: int | None = None
+    if graduation_year and graduation_year.strip():
+        try:
+            parsed_year = int(graduation_year.strip())
+        except ValueError:
+            return templates.TemplateResponse(
+                request=request,
+                name="register.html",
+                context={
+                    "error": "Mezuniyet yılı geçerli bir sayı olmalıdır.",
+                    "full_name": full_name,
+                    "contact_email": contact_email,
+                    "graduation_year": graduation_year,
+                    "department": department
+                }
+            )
+
+    clean_department = department.strip() if department and department.strip() else None
+
+    existing = db.query(Graduate).filter(Graduate.contact_email == contact_email).first()
+    if existing:
+        return templates.TemplateResponse(
+            request=request,
+            name="register.html",
+            context={
+                "error": "Bu e-posta adresi ile zaten bir kayıt bulunuyor.",
+                "full_name": full_name,
+                "contact_email": contact_email,
+                "graduation_year": graduation_year,
+                "department": department
+            }
+        )
+
+    new_grad = Graduate(
+        full_name=full_name,
+        contact_email=contact_email,
+        password_hash=hash_password(password),
+        role="alumni",
+        graduation_year=parsed_year,
+        department=clean_department
+    )
+    db.add(new_grad)
+    db.commit()
+    db.refresh(new_grad)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="register.html",
+        context={"success": f"Kayıt başarılı ({new_grad.full_name}). Rol: {new_grad.role}."}
+    )
+
+
+@router.post("/api/auth/register", response_model=GraduateProfile, status_code=status.HTTP_201_CREATED, tags=["Auth"])
+def api_register(payload: GraduateRegisterInput, db: Session = Depends(get_db)):
+    existing = db.query(Graduate).filter(Graduate.contact_email == payload.contact_email).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered.")
+
+    new_grad = Graduate(
+        full_name=payload.full_name,
+        contact_email=payload.contact_email,
+        password_hash=hash_password(payload.password),
+        role="alumni",
+        graduation_year=payload.graduation_year,
+        department=payload.department
+    )
+    db.add(new_grad)
+    db.commit()
+    db.refresh(new_grad)
+    return new_grad
+
+
+# --- GÖREV 3: LOGIN AND LOGOUT ---
+@router.get("/web/login", response_class=HTMLResponse, tags=["Auth & Web Views"])
+def web_login_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="login.html",
+        context={}
+    )
+
+
+@router.post("/web/login", response_class=HTMLResponse, tags=["Auth & Web Views"])
+def web_login_submit(
+    request: Request,
+    contact_email: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    user = db.query(Graduate).filter(Graduate.contact_email == contact_email.strip()).first()
+    if not user or not user.password_hash or not verify_password(password, user.password_hash):
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "E-posta adresi veya şifre hatalı.",
+                "contact_email": contact_email
+            }
+        )
+
+    token = create_session_token(user_id=user.id, role=user.role)
+    response = RedirectResponse(url="/web/job-postings", status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        path="/"
+    )
+    return response
+
+
+@router.get("/web/logout", tags=["Auth & Web Views"])
+def web_logout():
+    response = RedirectResponse(url="/web/login", status_code=status.HTTP_303_SEE_OTHER)
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    return response
+
+
+@router.post("/api/auth/login", tags=["Auth"])
+def api_login(
+    response: Response,
+    contact_email: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    user = db.query(Graduate).filter(Graduate.contact_email == contact_email.strip()).first()
+    if not user or not user.password_hash or not verify_password(password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    token = create_session_token(user_id=user.id, role=user.role)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        path="/"
+    )
+    return {
+        "message": "Login successful",
+        "user": {
+            "id": user.id,
+            "full_name": user.full_name,
+            "contact_email": user.contact_email,
+            "role": user.role
+        },
+        "token": token
+    }
+
+
+@router.post("/api/auth/logout", tags=["Auth"])
+def api_logout(response: Response):
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    return {"message": "Logged out successfully"}
+
+# --- GÖREV 5: ADMIN PANEL ---
+def _get_db_admin_user(request: Request, db: Session):
+    session_user = getattr(request.state, "user", None)
+    if not session_user:
+        return None
+    db_user = db.query(Graduate).filter(Graduate.id == session_user["user_id"]).first()
+    if not db_user or db_user.role != "admin":
+        return None
+    return db_user
+
+
+@router.get("/web/admin", response_class=HTMLResponse, tags=["Admin & Web Views"])
+def web_admin_panel(request: Request, db: Session = Depends(get_db)):
+    admin_user = _get_db_admin_user(request, db)
+    if not admin_user:
+        return RedirectResponse(url="/web/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    graduates = db.query(Graduate).all()
+    postings = db.query(JobPosting).all()
+    announcements = db.query(Announcement).all()
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context={
+            "request": request,
+            "current_user": admin_user,
+            "graduates": graduates,
+            "postings": postings,
+            "announcements": announcements,
+        }
+    )
+
+
+@router.post("/web/admin/job-postings", tags=["Admin & Web Views"])
+def web_admin_create_job(
+    request: Request,
+    title: str = Form(...),
+    company: str = Form(...),
+    city: str | None = Form(default=None),
+    description: str | None = Form(default=None),
+    db: Session = Depends(get_db)
+):
+    if not _get_db_admin_user(request, db):
+        raise HTTPException(status_code=403, detail="Admin yetkisi gerekli.")
+
+    new_job = JobPosting(
+        title=title.strip(),
+        company=company.strip(),
+        city=city.strip() if city and city.strip() else None,
+        description=description.strip() if description and description.strip() else None,
+    )
+    db.add(new_job)
+    db.commit()
+    return RedirectResponse(url="/web/admin", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/web/admin/job-postings/{job_id}/delete", tags=["Admin & Web Views"])
+def web_admin_delete_job(job_id: int, request: Request, db: Session = Depends(get_db)):
+    if not _get_db_admin_user(request, db):
+        raise HTTPException(status_code=403, detail="Admin yetkisi gerekli.")
+
+    job = db.query(JobPosting).filter(JobPosting.id == job_id).first()
+    if job:
+        db.delete(job)
+        db.commit()
+    return RedirectResponse(url="/web/admin", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/web/admin/users/{user_id}/role", tags=["Admin & Web Views"])
+def web_admin_toggle_role(user_id: int, request: Request, db: Session = Depends(get_db)):
+    if not _get_db_admin_user(request, db):
+        raise HTTPException(status_code=403, detail="Admin yetkisi gerekli.")
+
+    target = db.query(Graduate).filter(Graduate.id == user_id).first()
+    if target:
+        target.role = "alumni" if target.role == "admin" else "admin"
+        db.commit()
+    return RedirectResponse(url="/web/admin", status_code=status.HTTP_303_SEE_OTHER)
+
+def get_template_user(request: Request, db: Session):
+    session_user = getattr(request.state, "user", None)
+    if not session_user:
+        return None
+    return db.query(Graduate).filter(Graduate.id == session_user["user_id"]).first()
+
+@router.get("/web/job-postings", response_class=HTMLResponse, tags=["Web Views", "Job Postings"])
+def web_job_postings(request: Request, db: Session = Depends(get_db)):
+    postings = db.query(JobPosting).all()
+    current_user = get_template_user(request, db)
+    return templates.TemplateResponse(
+        request=request,
+        name="job_postings.html",
+        context={"postings": postings, "current_user": current_user}
+    )
+
+
+
+# --- GÖREV 7: USER-SPECIFIC PAGE (/web/my-page) ---
+@router.get("/web/my-page", response_class=HTMLResponse, tags=["Web Views"])
+def web_my_page(request: Request, db: Session = Depends(get_db)):
+    current_user = get_template_user(request, db)
+    if not current_user:
+        return RedirectResponse(url="/web/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    user_applications = db.query(Application).filter(Application.graduate_id == current_user.id).all()
+    return templates.TemplateResponse(
+        request=request,
+        name="my_page.html",
+        context={
+            "request": request,
+            "current_user": current_user,
+            "applications": user_applications,
+        }
+    )
+
+
+@router.post("/web/my-page", response_class=HTMLResponse, tags=["Web Views"])
+def web_my_page_update(
+    request: Request,
+    full_name: str = Form(...),
+    graduation_year: str | None = Form(default=None),
+    department: str | None = Form(default=None),
+    db: Session = Depends(get_db)
+):
+    current_user = get_template_user(request, db)
+    if not current_user:
+        return RedirectResponse(url="/web/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    parsed_year: int | None = None
+    if graduation_year and graduation_year.strip():
+        try:
+            parsed_year = int(graduation_year.strip())
+        except ValueError:
+            user_applications = db.query(Application).filter(Application.graduate_id == current_user.id).all()
+            return templates.TemplateResponse(
+                request=request,
+                name="my_page.html",
+                context={
+                    "request": request,
+                    "current_user": current_user,
+                    "applications": user_applications,
+                    "error": "Mezuniyet yılı geçerli bir sayı olmalıdır.",
+                }
+            )
+
+    current_user.full_name = full_name.strip()
+    current_user.graduation_year = parsed_year
+    current_user.department = department.strip() if department and department.strip() else None
+    db.commit()
+    db.refresh(current_user)
+
+    user_applications = db.query(Application).filter(Application.graduate_id == current_user.id).all()
+    return templates.TemplateResponse(
+        request=request,
+        name="my_page.html",
+        context={
+            "request": request,
+            "current_user": current_user,
+            "applications": user_applications,
+            "success": "Profil bilgileriniz güncellendi.",
+        }
+    )

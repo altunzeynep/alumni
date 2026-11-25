@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Paneli - Alumni Portal</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <body class="bg-light">
+{% include "_navbar.html" %}
+<nav class="navbar navbar-dark bg-dark px-4">
+    <a class="navbar-brand fw-bold" href="/web/job-postings">Alumni Portal</a>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-warning text-dark">{{ current_user.full_name }} ({{ current_user.role }})</span>
+        <a class="btn btn-outline-light btn-sm" href="/web/job-postings">İş İlanları</a>
+        <a class="btn btn-outline-danger btn-sm" href="/web/logout">Çıkış</a>
+    </div>
+</nav>
+
+<div class="container py-4">
+    <h2 class="fw-bold mb-4">Yönetim Paneli (Admin)</h2>
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-3">Yeni İş İlanı Ekle</h5>
+                    <form method="post" action="/web/admin/job-postings">
+                        <div class="mb-2">
+                            <label class="form-label">Pozisyon Başlığı</label>
+                            <input type="text" name="title" class="form-control" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Şirket</label>
+                            <input type="text" name="company" class="form-control" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Şehir / Çalışma Modeli</label>
+                            <input type="text" name="city" class="form-control" placeholder="İstanbul / Hibrit">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Açıklama</label>
+                            <textarea name="description" class="form-control" rows="2"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">İlanı Yayınla</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-3">İş İlanları ({{ postings|length }})</h5>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Pozisyon</th>
+                                    <th>Şirket</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for job in postings %}
+                                <tr>
+                                    <td>{{ job.id }}</td>
+                                    <td>{{ job.title }}</td>
+                                    <td>{{ job.company }}</td>
+                                    <td class="text-end">
+                                        <form method="post" action="/web/admin/job-postings/{{ job.id }}/delete" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Sil</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="4" class="text-muted">Henüz ilan yok.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-3">Kullanıcılar & Roller ({{ graduates|length }})</h5>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Ad Soyad</th>
+                                    <th>E-posta</th>
+                                    <th>Rol</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for grad in graduates %}
+                                <tr>
+                                    <td>{{ grad.full_name }}</td>
+                                    <td>{{ grad.contact_email }}</td>
+                                    <td><span class="badge bg-secondary">{{ grad.role }}</span></td>
+                                    <td class="text-end">
+                                        <form method="post" action="/web/admin/users/{{ grad.id }}/role" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-dark">Rol Değiştir</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

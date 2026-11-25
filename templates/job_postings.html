@@ -20,14 +20,7 @@
 <body>
 
     <!-- Üst Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="#"><i class="fas fa-graduation-cap me-2 text-info"></i>Alumni Portal</a>
-            <div class="d-flex">
-                <a href="/api/swagger" target="_blank" class="btn btn-outline-light btn-sm"><i class="fas fa-code me-1"></i> API Swagger</a>
-            </div>
-        </div>
-    </nav>
+    {% include "_navbar.html" %}
 
     <!-- Hero Başlık Alanı -->
     <div class="hero-section text-center">
@@ -114,7 +107,7 @@
         // Arama Filtresi
         document.getElementById('searchInput').addEventListener('input', function(e) {
             const term = e.target.value.toLowerCase();
-            const filtered = allJobs.filter(job => 
+            const filtered = allJobs.filter(job =>
                 job.title.toLowerCase().includes(term) || job.company.toLowerCase().includes(term)
             );
             renderTable(filtered);

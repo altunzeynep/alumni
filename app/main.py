@@ -43,6 +43,69 @@ async def logger_middleware(request: Request, call_next):
             f.write(error_line)
         raise exc
 
+
+    from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+from app.database import engine, Base
+from app.controllers import router
+from app.auth import SESSION_COOKIE_NAME, parse_session_token
+
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="Alumni Tracking MVC API", version="1.0.0")
+
+PUBLIC_PATHS = {
+    "/",
+    "/hello",
+    "/about",
+    "/web/login",
+    "/web/register",
+    "/web/logout",
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/register",
+    "/docs",
+    "/openapi.json",
+    "/redoc",
+    "/api/swagger",
+}
+
+PUBLIC_PREFIXES = (
+    "/hello/",
+    "/sum/",
+    "/static/",
+)
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if not token:
+            auth_header = request.headers.get("Authorization", "")
+            if auth_header.startswith("Bearer "):
+                token = auth_header.removeprefix("Bearer ").strip()
+
+        request.state.user = parse_session_token(token)
+
+        path = request.url.path
+        is_public = path in PUBLIC_PATHS or any(path.startswith(prefix) for prefix in PUBLIC_PREFIXES)
+
+        if not is_public and request.state.user is None:
+            if path.startswith("/api/"):
+                return JSONResponse(
+                    status_code=401,
+                    content={"error": "Unauthorized", "message": "Giriş yapmanız gerekiyor.", "path": str(request.url)}
+                )
+            return RedirectResponse(url="/web/login", status_code=303)
+
+        response = await call_next(request)
+        return response
+
+
+app.add_middleware(AuthMiddleware)
+app.include_router(router)
+
 # --- 2. 404 Guardian Middleware ---
 @app.exception_handler(404)
 async def custom_404_handler(request: Request, exc: HTTPException):
