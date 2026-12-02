@@ -17,3 +17,29 @@
     <a href="/api/swagger">API Dokümantasyonuna Dön</a>
 </body>
 </html>
+
+<div class="card shadow-sm border-0 mt-4">
+  <div class="card-body p-4">
+    <h5 class="fw-bold mb-2">Mailtrap Test Maili Gönder</h5>
+    {% if mail_success %}
+    <div class="alert alert-success py-2">{{ mail_success }}</div>
+    {% endif %}
+    {% if mail_error %}
+    <div class="alert alert-danger py-2">{{ mail_error }}</div>
+    {% endif %}
+    <form method="post" action="/web/admin/send-test-mail" class="row g-2">
+      <div class="col-md-8">
+        <input
+          type="email"
+          name="to_email"
+          class="form-control"
+          placeholder="Test mailinin gideceği adres"
+          required
+        />
+      </div>
+      <div class="col-md-4">
+        <button type="submit" class="btn btn-primary w-100">Test Maili Gönder</button>
+      </div>
+    </form>
+  </div>
+</div>

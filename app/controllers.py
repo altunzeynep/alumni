@@ -6,6 +6,14 @@ from typing import List
 from datetime import datetime
 from pydantic import BaseModel
 
+from app.services.mail_services import (
+    send_test_mail,
+    send_welcome_mail,
+    send_password_reset_mail,
+)
+
+from app.services.exchange_services import get_exchange_rate
+
 from app.database import get_db
 from app.models import (
     Graduate,
@@ -610,3 +618,93 @@ def web_my_page_update(
             "success": "Profil bilgileriniz güncellendi.",
         }
     )
+
+
+
+@router.post("/web/admin/send-test-mail", response_class=HTMLResponse, tags=["Web Views"])
+def web_admin_send_test_mail(
+    request: Request,
+    to_email: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    current_user = get_template_user(request, db)
+    if not current_user or current_user.role != "admin":
+        return RedirectResponse(url="/web/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    try:
+        send_test_mail(to_email=to_email.strip())
+        mail_success = f"Test maili {to_email.strip()} adresine gönderildi."
+        mail_error = None
+    except Exception as exc:
+        mail_success = None
+        mail_error = f"Mail gönderilemedi: {exc}"
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context={
+            "request": request,
+            "current_user": current_user,
+            "mail_success": mail_success,
+            "mail_error": mail_error,
+        },
+    )
+
+@router.post("/web/admin/send-test-mail", response_class=HTMLResponse, tags=["Web Views"])
+def web_admin_send_test_mail(
+    request: Request,
+    to_email: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    current_user = get_template_user(request, db)
+    if not current_user or current_user.role != "admin":
+        return RedirectResponse(url="/web/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    postings = db.query(JobPosting).all()
+    graduates = db.query(Graduate).all()
+
+    try:
+        send_test_mail(to_email=to_email.strip())
+        mail_success = f"Test maili {to_email.strip()} adresine gönderildi."
+        mail_error = None
+    except Exception as exc:
+        mail_success = None
+        mail_error = f"Mail gönderilemedi: {exc}"
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context={
+            "request": request,
+            "current_user": current_user,
+            "postings": postings,
+            "graduates": graduates,
+            "mail_success": mail_success,
+            "mail_error": mail_error,
+        },
+    )
+
+import secrets
+
+
+@router.post("/api/mail/register-notify", tags=["Mail"])
+def api_register_notify(
+    to_email: str,
+    full_name: str,
+):
+    send_welcome_mail(to_email=to_email.strip(), full_name=full_name.strip())
+    return {"status": "ok", "message": "Hoş geldin maili gönderildi."}
+
+
+@router.post("/api/mail/reset-password", tags=["Mail"])
+def api_reset_password_mail(
+    to_email: str,
+):
+    reset_token = secrets.token_urlsafe(8)
+    send_password_reset_mail(to_email=to_email.strip(), reset_token=reset_token)
+    return {"status": "ok", "message": "Şifre sıfırlama maili gönderildi.", "token": reset_token}
+
+
+@router.get("/api/external/exchange-rate", tags=["External Services"])
+def api_get_exchange_rate(base: str = "USD", target: str = "TRY"):
+    return get_exchange_rate(base=base, target=target)

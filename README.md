@@ -145,3 +145,15 @@ Bu aşamada projeye kurumsal ve güvenli bir altyapı kazandırmak için şu mod
   - `/web/admin` — Role-protected admin panel for managing job postings and user roles.
   - `/web/my-page` — User-specific profile and applications page.
 - **Dynamic Navigation:** `templates/_navbar.html` renders menu items dynamically based on authentication state and user `role`.
+
+
+
+## Architecture Layers & External Services
+
+- **Request & Layer Flow:** `Controller` (`app/controllers.py`) → `Service` (`app/services/`) → `Provider` (external API / SMTP / AI clients).
+  - **Controller Layer:** Handles HTTP requests, form/query parameters, authentication/role checks, and HTML/JSON responses.
+  - **Service Layer:** Encapsulates business logic (user registration, password reset, mail dispatch, and external service orchestration).
+  - **Provider Layer:** Isolates third-party integrations (such as Mailtrap SMTP/API and future external/AI providers) behind clean client functions.
+- **External Services:**
+  - **Mailing Service (Mailtrap):** Used for email testing, registration welcome/verification messages, and password reset flows.
+  - **Additional External / AI Services:** Planned/extensible provider integrations (e.g., notifications/invoice or AI assistant services).

@@ -1,26 +1,40 @@
 import os
 import time
 from datetime import datetime
+from pathlib import Path
+
+# 1. .env dosyasını diğer modüller (controllers / provider) yüklenmeden ÖNCE oku
+_env_path = Path(__file__).resolve().parent.parent / ".env"
+if _env_path.exists():
+    for _line in _env_path.read_text(encoding="utf-8").splitlines():
+        _clean = _line.strip()
+        if _clean and not _clean.startswith("#") and "=" in _clean:
+            _k, _v = _clean.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip())
+
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
 from app.controllers import router
 from app.database import engine, Base
 from app.models import *
+from app.auth import SESSION_COOKIE_NAME, parse_session_token
 
-# Tabloların veritabanında var olduğundan emin oluyoruz
+# Tabloların veritabanında var olduğundan emin ol
 Base.metadata.create_all(bind=engine)
 
-# FastAPI Uygulama Tanımı (Uvicorn'un aradığı 'app' objesi burada)
 app = FastAPI(
     title="Zeynep Altun - Alumni Tracking MVC API",
     version="4.0.0",
     docs_url=None,
-    redoc_url=None
+    redoc_url=None,
 )
 
 # --- 1. Logger Middleware ---
 os.makedirs("logs", exist_ok=True)
+
 
 @app.middleware("http")
 async def logger_middleware(request: Request, call_next):
@@ -29,32 +43,22 @@ async def logger_middleware(request: Request, call_next):
         response = await call_next(request)
         duration_ms = round((time.time() - start_time) * 1000)
         current_time = datetime.now().strftime("%H:%M:%S")
-        
+
         log_line = f"{current_time} {request.method} {request.url.path} {response.status_code} {duration_ms}ms\n"
         print(log_line.strip())
-        
+
         return response
     except Exception as exc:
         duration_ms = round((time.time() - start_time) * 1000)
         current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         error_line = f"[{current_time}] ERROR {request.method} {request.url.path} - {str(exc)}\n"
-        
+
         with open("logs/error.logs", "a", encoding="utf-8") as f:
             f.write(error_line)
         raise exc
 
 
-    from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
-from starlette.middleware.base import BaseHTTPMiddleware
-from app.database import engine, Base
-from app.controllers import router
-from app.auth import SESSION_COOKIE_NAME, parse_session_token
-
-Base.metadata.create_all(bind=engine)
-
-app = FastAPI(title="Alumni Tracking MVC API", version="1.0.0")
-
+# --- 2. Auth Middleware ---
 PUBLIC_PATHS = {
     "/",
     "/hello",
@@ -95,7 +99,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
             if path.startswith("/api/"):
                 return JSONResponse(
                     status_code=401,
-                    content={"error": "Unauthorized", "message": "Giriş yapmanız gerekiyor.", "path": str(request.url)}
+                    content={
+                        "error": "Unauthorized",
+                        "message": "Giriş yapmanız gerekiyor.",
+                        "path": str(request.url),
+                    },
                 )
             return RedirectResponse(url="/web/login", status_code=303)
 
@@ -104,9 +112,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
 
 app.add_middleware(AuthMiddleware)
-app.include_router(router)
 
-# --- 2. 404 Guardian Middleware ---
+# --- 3. 404 Guardian ---
 @app.exception_handler(404)
 async def custom_404_handler(request: Request, exc: HTTPException):
     html_content = """
@@ -132,7 +139,8 @@ async def custom_404_handler(request: Request, exc: HTTPException):
     """
     return HTMLResponse(content=html_content, status_code=404)
 
-# --- 3. 5xx Guardian Middleware ---
+
+# --- 4. 5xx Guardian ---
 @app.exception_handler(Exception)
 async def custom_5xx_handler(request: Request, exc: Exception):
     return JSONResponse(
@@ -140,11 +148,12 @@ async def custom_5xx_handler(request: Request, exc: Exception):
         content={
             "error": "Internal Server Error",
             "message": "Sunucu tarafında beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyin.",
-            "path": str(request.url)
-        }
+            "path": str(request.url),
+        },
     )
 
-# --- 4. Yerel/Güvenli CDN Üzerinden Çalışan Swagger Route'u ---
+
+# --- 5. Swagger UI ---
 @app.get("/api/swagger", include_in_schema=False)
 async def custom_swagger_ui_html():
     return get_swagger_ui_html(
@@ -154,5 +163,6 @@ async def custom_swagger_ui_html():
         swagger_css_url="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css",
     )
 
-# --- Rotaları Dahil Etme ---
+
+# --- 6. Router ---
 app.include_router(router)
